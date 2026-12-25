@@ -5,8 +5,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HEROES = { cat: 'Котик', bunny: 'Зайка', puppy: 'Щенок' };
 // Настройки сложности: скорость монстров, пауза между ними, сердечки, сила босса
 const LEVELS = {
-  easy: { approach: [8, 12], gap: [3.0, 1.8], lives: Infinity, boss: 8, ride: .82, tap: 1.5 },
-  hard: { approach: [13, 20], gap: [2.0, .95], lives: 5, boss: 15, ride: 1.05, tap: 1.2 },
+  easy: { approach: [8, 12], gap: [2.4, 1.4], lives: Infinity, boss: 8, ride: .82, tap: 1.5 },
+  hard: { approach: [13, 20], gap: [1.6, .8], lives: 5, boss: 15, ride: 1.05, tap: 1.2 },
 };
 const STAR = (c = '#ffd23f') => `<svg viewBox="0 0 24 24" fill="${c}"><path d="M12 2l3 6.6 7 .8-5.200 4.800 1.500 7L12 17.600 5.700 21.200l1.500-7L2 9.400l7-.8z"/></svg>`;
 const HEART = off => `<svg viewBox="0 0 24 24" fill="#f0364b" class="${off ? 'off' : ''}"><path d="M12 21C5 15.500 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7.500-10 13z"/></svg>`;
@@ -65,6 +65,14 @@ function setHero(id) { opt.hero = id; if (hero) cart.remove(hero); hero = heroOb
 const nextDef = () => WORLDS[(WORLDS.indexOf(world.def) + 1) % WORLDS.length];
 let gate = null;
 function setGate(on) { if (gate) { scene.remove(gate.group); gate.dispose(); gate = null; } if (on) { gate = buildExit(world, nextDef()); scene.add(gate.group); } }
+// приключения текущего мира
+let events = [], rock = 0;
+const env = {
+  get g() { return g; }, get world() { return world; }, get cart() { return cart; }, get hero() { return hero; }, get hard() { return opt.level === 'hard'; },
+  burst: (...a) => burst(...a), say: (...a) => say(...a), hud: () => hud(), hurt: () => bump(), shake: v => { shake = Math.max(shake, v); }, cut: () => { snapCam = true; }, wobble: a => { rock = a; },
+  bar: (name, f) => bar(name, f),
+};
+function setEvents(on) { events.forEach(e => scene.remove(e.group)); Events.dispose(events); events = on ? Events.build(env) : []; events.forEach(e => scene.add(e.group)); }
 function syncMenu() {
   for (const [box, val] of [['heroes', opt.hero], ['worlds', opt.world]]) for (const b of $(box).children) b.setAttribute('aria-pressed', b.dataset.id === val);
   $('easy').setAttribute('aria-pressed', opt.level === 'easy'); $('hard').setAttribute('aria-pressed', opt.level === 'hard');
@@ -130,12 +138,13 @@ function hit(m, dir) {
   if (!g.taught) { g.taught = true; $('hint').hidden = true; }
   if (m.boss) { g.bossDone = true; g.bosses++; $('boss').hidden = true; Sound.boom(); shake = 1; hero.userData.look = 2; say('Победа!', undefined, 0, 'mid hot'); }
 }
-function bump(m) {
+function bump() {
   if (g.safe > 0) return; g.safe = 1.3; g.combo = 0; g.push *= .35; g.v *= .55; shake = 1; Sound.bump();
   hero.userData.dizzy = 1; burst(cart.position, 8, .25, 8); say('Ой!', W / 2, H * .55);
   if (g.lives !== Infinity) { g.lives--; hud(); if (g.lives <= 0) finish(false); }
 }
-function bossBar(m) { $('boss').hidden = false; $('boss').firstElementChild.textContent = world.def.bossName; $('boss').querySelector('b').style.width = m.hp / m.max * 100 + '%'; }
+function bar(name, f) { $('boss').hidden = !name; if (name) { $('boss').firstElementChild.textContent = name; $('boss').querySelector('b').style.width = clamp(f, 0, 1) * 100 + '%'; } }
+function bossBar(m) { bar(world.def.bossName, m.hp / m.max); }
 
 const project = v => { tmp.copy(v).project(cam); return { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, front: tmp.z < 1 }; };
 function moveMobs(dt) {
@@ -150,7 +159,7 @@ function moveMobs(dt) {
     if (m.boss) {
       if (m.state === 'flee') { m.h0 += 26 * dt; m.d += 30 * dt; if (m.d > 110) { removeMob(m); continue; } }
       else m.d -= (m.d > 24 ? 26 : opt.level === 'easy' ? 1.8 : 3.2) * dt;
-      if (m.d < 8 && m.state === 'come') { bump(m); m.d = 26; }
+      if (m.d < 8 && m.state === 'come') { bump(); m.d = 26; }
     } else m.d -= m.v * dt;
     // чем ближе, тем точнее целится в вагончик
     const near = clamp(m.d / 50, 0, 1);
@@ -167,15 +176,17 @@ function moveMobs(dt) {
     tmp2.set(0, 1.9, 0).applyMatrix4(m.o.matrix.compose(m.o.position, m.o.quaternion, m.o.scale));
     const dist = tmp2.distanceTo(cam.position), q = project(tmp2);
     m.x = q.x; m.y = q.y; m.r = q.front ? Math.max(46, 1.9 * m.size * LEVELS[opt.level].tap / dist * H / 2 / Math.tan(cam.fov * Math.PI / 360)) : 0;
-    if (!m.boss && m.d < 1.8) { bump(m); if (mode !== 'play') return; m.state = 'gone'; m.gone = .2; m.vx = (Math.random() < .5 ? -1 : 1) * 14; m.vy = 14; }
+    if (!m.boss && m.d < 1.8) { bump(); if (mode !== 'play') return; m.state = 'gone'; m.gone = .2; m.vx = (Math.random() < .5 ? -1 : 1) * 14; m.vy = 14; }
   }
   const first = mobs.find(m => m.state === 'come' && m.d < 48);
-  $('hint').hidden = g.taught || !first;
+  const ask = events.map(e => e.hint?.()).find(Boolean);
+  $('hint').hidden = !ask && (g.taught || !first);
   // вторая подсказка: рука машет вверх, пока игрок не попробует толкнуть тележку
   const tip = g.taught && !opt.pushSeen && !first && g.s > 90 && g.tip > 0;
   const run = g.leaving && !g.jumped; // разбег перед стеной или трамплином
-  $('hint').classList.toggle('up', tip || run);
-  if (tip || run) { g.tip -= dt; $('hint').hidden = false; $('hint').style.transform = `translate(${W * .68}px,${H * .56}px)`; }
+  $('hint').classList.toggle('up', !!(ask ? ask.up : tip || run));
+  if (ask && ask.p) { const q = project(ask.p); $('hint').style.transform = `translate(${q.x - 30}px,${q.y}px)`; return; }
+  if (tip || run || ask) { g.tip -= dt; $('hint').hidden = false; $('hint').style.transform = `translate(${W * .68}px,${H * .56}px)`; }
   if (!g.taught && first) $('hint').style.transform = `translate(${first.x - 30}px,${first.y}px)`;
 }
 
@@ -192,7 +203,7 @@ function strike(x0, y0, x1, y1, dir) { // ближайший монстр, ко�
 const view = $('view');
 view.addEventListener('pointerdown', e => {
   if (mode !== 'play') return; e.preventDefault(); Sound.init();
-  const got = strike(e.clientX, e.clientY, e.clientX, e.clientY);
+  const got = strike(e.clientX, e.clientY, e.clientX, e.clientY) || events.some(x => x.tap?.()) && null; // мимо монстров - удар по преграде
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: e.timeStamp, seen: new Set(got ? [got] : []) });
 });
 view.addEventListener('pointermove', e => {
@@ -213,9 +224,10 @@ for (const n of ['touchmove', 'gesturestart', 'dblclick', 'contextmenu']) docume
 
 // ---------- ход игры ----------
 function push(power) { // power 0..1: насколько резким был взмах
+  hero.userData.kick = .35; if (events.some(e => e.push?.(power))) return;
   const limit = g.boss && !g.bossDone ? PUSH.bossLimit : PUSH.limit;
   g.push = Math.max(g.push, Math.min(limit, g.push + PUSH.min + (PUSH.max - PUSH.min) * power));
-  hero.userData.kick = .35; Sound.push(g.push / PUSH.limit);
+  Sound.push(g.push / PUSH.limit);
   if (!opt.pushSeen) { opt.pushSeen = true; store(); }
 }
 function hud() {
@@ -226,7 +238,7 @@ function hud() {
 const LAST = WORLDS.length - 1;
 function enter() { // начало очередного мира внутри одного путешествия
   Object.assign(g, { s: 16, v: 4, push: 0, next: 3.2, star: 0, boss: null, bossDone: false, last: '', leaving: false, jumped: false, drop: 0, fall: 0 });
-  setGate(g.stage < LAST); $('boss').hidden = true; Sound.play(world.def.tune); snapCam = true;
+  setGate(g.stage < LAST); setEvents(true); rock = 0; $('boss').hidden = true; Sound.play(world.def.tune); snapCam = true;
 }
 function warp(dt) { // экран заливается цветом следующего мира, под заливкой меняем мир
   const e = $('warp');
@@ -270,7 +282,7 @@ function finish(won) {
   $('overText').textContent = won ? `Монстров: ${g.kills}, звёзд: ${g.stars}\nРекорд: ${opt.best[g.from]}` : 'Монстры победили. Попробуем ещё?';
   setTimeout(() => { if (mode === 'over') $('over').hidden = false; }, won ? 1500 : 700);
 }
-function toMenu() { mobs.slice().forEach(removeMob); if (g) setWorld(g.from); setGate(false); $('warp').hidden = true; mode = 'menu'; g = null; $('over').hidden = $('paused').hidden = $('hud').hidden = $('hint').hidden = true; $('menu').hidden = false; Sound.speed(0); Sound.play(null); snapCam = true; syncMenu(); }
+function toMenu() { mobs.slice().forEach(removeMob); if (g) setWorld(g.from); setGate(false); setEvents(false); $('warp').hidden = true; mode = 'menu'; g = null; $('over').hidden = $('paused').hidden = $('hud').hidden = $('hint').hidden = true; $('menu').hidden = false; Sound.speed(0); Sound.play(null); snapCam = true; syncMenu(); }
 function pause() { if (mode !== 'play') return; mode = 'pause'; $('paused').hidden = false; Sound.suspend(); }
 
 function play(dt) {
@@ -279,10 +291,12 @@ function play(dt) {
   if (g.leaving) g.v += (30 - g.v) * Math.min(1, dt * 3);
   g.push *= Math.exp(-dt * (PUSH.friction + Math.max(0, G.d.y) * .5)); // в горку инерция гаснет быстрее
   if (g.push > 9 && Math.random() < dt * g.push) burst(tmp2.copy(cart.position).addScaledVector(G.r, Math.random() < .5 ? .9 : -.9).clone(), 1, .16, 5); // искры из-под колёс
-  const speed = g.v * L.ride + g.push; g.s += speed * dt; g.safe -= dt; g.next -= dt * (1 + g.push / 22); Sound.speed(speed);
-  const bossAt = tr.finish - 470;
+  let speed = g.v * L.ride + g.push; for (const e of events) if (e.limit) speed = e.limit(speed);
+  g.s += speed * dt; g.safe -= dt; g.next -= dt * (1 + g.push / 22); Sound.speed(speed);
+  const bossAt = tr.finish - 330;
+  rock = 0; for (const e of events) e.update(dt); if (mode !== 'play') return;
   if (!g.boss && g.s > bossAt && !mobs.length) { g.boss = spawn(world.def.boss, true); g.seen = (g.seen || 0) + 1; bossBar(g.boss); Sound.roar(); shake = .8; say(world.def.bossName + '!', undefined, 0, 'mid'); $('floats').lastElementChild.style.fontSize = '30px'; }
-  else if (g.s < bossAt - 40 && g.next < 0 && !tr.inLoop(g.s, 110, 0)) {
+  else if (g.s < bossAt - 40 && g.next < 0 && !tr.inLoop(g.s, 75, 0) && !tr.inEvent(g.s, 45, 0)) {
     let k; do k = pick(world.def.mobs); while (k === g.last && Math.random() < .7);
     g.last = k; spawn(k); g.seen = (g.seen || 0) + 1; const p = Math.min(1, g.s / bossAt + g.stage * .2); g.next = (L.gap[0] + (L.gap[1] - L.gap[0]) * p) * (.7 + Math.random() * .6);
   }
@@ -331,9 +345,14 @@ function moveCamera(dt) {
     }
     // в петле, наоборот, прижимаемся к вагончику, иначе он уходит под нижний край экрана
     let lp = 0; for (const [a, b] of world.track.loops) lp = Math.max(lp, clamp(Math.min(s - a + 25, b + 25 - s) / 30, 0, 1));
+    for (const e of events) if (e.zone) lp = Math.max(lp, clamp(Math.min(s - e.zone[0] + 15, e.zone[1] + 15 - s) / 20, 0, 1)); // и внутри тоннелей
     lp = ease(lp); up += (5.2 - up) * lp;
     camPos.copy(F.p).addScaledVector(F.u, up);
     world.track.at(s + 13 - 6 * lp, T); camLook.copy(T.p).addScaledVector(T.u, (tall ? 5 : 2.7) * (1 - lp) + 1.2 * lp); tmp2.copy(F.u).lerp(G.u, .5).normalize();
+    if (events.some(e => e.front?.())) { // погоня: едем спиной вперёд и видим, кто догоняет
+      world.track.at(s + 11, F); camPos.copy(F.p).addScaledVector(F.u, 6.2).addScaledVector(F.r, 1.6);
+      world.track.at(s - 9, T); camLook.copy(T.p).addScaledVector(T.u, tall ? 4.4 : 3.6); tmp2.copy(G.u);
+    }
   } else { // спереди, лицом к герою; панель меню закрывает низ или правый край
     const a = Math.sin(time * .35) * .45 + .25, side = !tall && H < 561, r = tall ? 9.8 : side ? 8.3 : 9;
     camPos.copy(cart.position).addScaledVector(G.d, Math.cos(a) * r).addScaledVector(G.r, Math.sin(a) * r).addScaledVector(G.u, 2.8);
@@ -360,6 +379,7 @@ function step(dt) {
     if (mode === 'over') { g.end += dt; g.v *= Math.exp(-dt * 2.2); g.s += g.v * dt; if ($('overTitle').textContent !== 'Ой-ой!' && Math.random() < dt * 5) burst(tmp2.copy(cart.position).add(tmp.set((Math.random() - .5) * 8, 6, (Math.random() - .5) * 8)), 12, .35, 7); }
     place(cart, g ? g.s : 16, 0, .2 + (g ? g.drop : 0));
     if (g && g.jumped && world.track.exit === 'ramp') { const a = ease(clamp((g.s - world.track.exitAt - 6) / 46, 0, 1)) * TAU; cart.rotateX(a); cart.position.addScaledVector(F.u, 1.5 * (1 - Math.cos(a))).addScaledVector(F.d, 1.5 * Math.sin(a)); } // сальто cart.visible = !(g && g.safe > 0 && mode === 'play' && Math.sin(time * 40) > .5);
+    if (mode === 'play' && rock) cart.rotateZ(rock);
     animateHero(dt); spinStars(); moveBits(dt); moveCamera(dt);
   }
   renderer.render(scene, cam);
@@ -382,6 +402,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { pau
 addEventListener('resize', resize);
 
 Sound.mute(opt.muted); setWorld(opt.world); setHero(opt.hero); syncMenu();
-window.murgorki = { step, get g() { return g; }, get mobs() { return mobs; }, get mode() { return mode; }, world: () => world, hero: () => hero, project }; // для проверки из консоли
+window.murgorki = { step, get g() { return g; }, get mobs() { return mobs; }, get mode() { return mode; }, world: () => world, hero: () => hero, project, get events() { return events; } }; // для проверки из консоли
 requestAnimationFrame(t => { prev = t; loopFrame(t); });
 }

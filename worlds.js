@@ -9,19 +9,25 @@ const ease = t => t * t * (3 - 2 * t);
 const loop = (side = 1) => ({ len: 150, turn: 0, loop: true, side, pitch: t => TAU * ease(t) });
 const screw = (side = 1) => ({ len: 130, turn: 0, loop: true, pitch: () => 0, roll: t => side * TAU * ease(t) });
 
+// отрезок с приключением (сами приключения - в events.js)
+const event = (type, seg, kind) => ({ ...seg, ev: type, kind });
+const CAVE = [event('cave', flat(50)), drop(70, 1.05), flat(130), climb(80, .7, .3)];
+
 const RAMP = 46, ramp = () => ({ len: RAMP, turn: 0, pitch: t => .6 * ease(t) });
 
 class Track {
   constructor(segs, exit) {
     // последние метры: разбег до стены или трамплин, с которого рельсы обрываются
     this.exit = exit; if (exit === 'ramp') segs = [...segs.slice(0, -1), flat(84), ramp()];
-    this.ds = .5; this.P = []; this.D = []; this.U = []; this.R = []; this.loops = [];
+    this.ds = .5; this.P = []; this.D = []; this.U = []; this.R = []; this.loops = []; this.events = []; this.gap = null; this.keep = [];
     const V = THREE.Vector3, pos = new V(), side = new V(), ups = [], rolls = [];
     let yaw = 0, s = 0;
     for (const g of segs) {
       const n = Math.round(g.len / this.ds), yaw0 = yaw, base = side.clone();
       const right0 = new V(Math.cos(yaw0), 0, Math.sin(yaw0));
       if (g.loop) this.loops.push([s, s + g.len]);
+      if (g.ev) this.events.push({ type: g.ev, kind: g.kind, a: s, b: s + (g.ev === 'cave' ? 250 : g.len) });
+      if (g.ev === 'cave') this.gap = [s + 52, s + 114]; // здесь рельсов нет
       for (let i = 0; i < n; i++) {
         const t = i / n, p = g.pitch(t);
         yaw = yaw0 + g.turn * (t - Math.sin(TAU * t) / TAU);
@@ -48,6 +54,13 @@ class Track {
     this.finish = this.total - 90;
     this.exitAt = exit === 'ramp' ? this.total : this.total - 25; // где стена или край трамплина
     this.portalAt = this.exitAt + (exit === 'ramp' ? 64 : 11);
+    // место под большие объекты приключений: декорации туда не ставим
+    for (const e of this.events) {
+      const put = (s, r) => this.keep.push({ p: this.at(s, newFrame()).p, r });
+      if (e.type === 'block') put(e.a + 62, 20);
+      if (e.type === 'washer') for (let s = 60; s <= 126; s += 11) put(e.a + s, 20);
+      if (e.type === 'cave') { for (let s = 50; s <= 256; s += 8) put(e.a + s, 15); const f = this.at(e.a + 50, newFrame()); for (let i = 5; i < 90; i += 8) this.keep.push({ p: f.p.clone().addScaledVector(f.d, i), r: 8 }); }
+    }
     this.beyond = []; for (let s = this.total; s < this.portalAt + 30; s += 4) this.beyond.push(this.at(s, newFrame()).p);
   }
   // Точка и направление на расстоянии s от старта
@@ -65,7 +78,9 @@ class Track {
     return o;
   }
   inLoop(s, before = 0, after = 0) { return this.loops.some(([a, b]) => s > a - before && s < b + after); }
+  inEvent(s, before = 0, after = 0) { return this.events.some(e => s > e.a - before && s < e.b + after); }
   clear(x, y, z, r, flatCheck) {
+    if (this.keep.some(k => (k.p.x - x) ** 2 + (k.p.z - z) ** 2 + (flatCheck ? 0 : (k.p.y - y) ** 2) < (k.r + r - 4) ** 2)) return false;
     for (let i = 0; i < this.P.length; i += 6) {
       const p = this.P[i], dy = flatCheck ? 0 : p.y - y;
       if ((p.x - x) ** 2 + (p.z - z) ** 2 + dy * dy < r * r) return false;
@@ -151,28 +166,28 @@ const WORLDS = [
     id: 'library', exit: 'wall', name: 'Библиотека', color: '#c8283c', sky: ['#7a2f3a', '#ffcf87'], fog: '#f7bb74', far: 190, floor: 'parquet', tile: 24,
     rail: '#ffd34d', tie: '#7a3a22', mobs: ['book', 'tiger', 'dino'], boss: 'dino', bossName: 'Книжный динозавр',
     items: [['shelf', 74, 26, 50, 12, [.8, 1.25]], ['stack', 60, 12, 36, 7, [.7, 1.5]], ['lamp', 26, 13, 34, 6, [.8, 1.2]], ['pencil', 26, 12, 30, 5, [.7, 1.3]], ['globe', 16, 16, 34, 8, [.9, 1.5]]],
-    track: [flat(70), climb(100, .62, .3), drop(80, .8), hill(110, .5, -.7), flat(60, .3), loop(1), flat(60, .3), climb(90, .55, -.5), hill(90, .45), drop(80, .64, .6), hill(120, .55, -.4), flat(60), loop(-1), flat(90, .5), hill(130, .35, -.5), flat(130, .4), hill(130, .3, -.4), flat(150, .2), flat(130)],
+    track: [flat(70), climb(80, .6, .3), drop(70, .78), hill(90, .5, -.6), event('block', flat(100)), loop(1), flat(30, .2), event('chase', hill(240, .2, .6), 'tiger'), climb(70, .55, -.5), drop(70, .65), hill(90, .5, -.3), flat(90, .4), hill(110, .32, -.4), flat(110, .2), flat(130)],
     tune: { bpm: 126, bass: [0, 5, 7, 0], notes: [0, 4, 7, 4, 9, 7, 4, null, 5, 9, 12, 9, 7, 4, 2, null], root: 262, wave: 'triangle' },
   },
   {
     id: 'laundry', exit: 'ramp', name: 'Прачечная', color: '#1396a8', sky: ['#1ba3bd', '#ffe3ec'], fog: '#d7f3f3', far: 200, floor: 'tiles', tile: 20, bubbles: true,
     rail: '#ff5d8f', tie: '#ffffff', mobs: ['shark', 'sock', 'dust'], boss: 'shark', bossName: 'Акула Пузырь',
     items: [['washer', 66, 20, 42, 11, [.9, 1.7]], ['line', 30, 24, 44, 15, [.9, 1.3]], ['towels', 40, 12, 32, 7, [.8, 1.6]], ['soap', 34, 12, 32, 6, [.8, 1.7]], ['basket', 34, 12, 32, 7, [.8, 1.4]]],
-    track: [flat(70), climb(80, .5, -.4), hill(90, .45), drop(80, .55, .5), hill(110, .6), flat(60, -.3), screw(1), hill(100, .5, .6), climb(110, .62, -.4), drop(90, .82), flat(60), loop(1), flat(60, -.4), hill(130, .5, .5), flat(90, -.4), hill(120, .35, .3), flat(130, -.4), hill(130, .3, .3), flat(140, .2), flat(130)],
+    track: [flat(70), climb(80, .5, -.4), drop(70, .7, .3), event('washer', flat(160)), hill(90, .5, .6), screw(1), flat(40, -.4), hill(100, .5, .4), event('socks', flat(100)), climb(80, .6, -.3), drop(80, .75), flat(90, -.3), hill(110, .35, .3), flat(110, -.3), flat(130)],
     tune: { bpm: 138, bass: [0, 9, 5, 7], notes: [7, null, 12, 7, 9, 7, 4, 0, 5, null, 9, 5, 7, 4, 2, null], root: 294, wave: 'square' },
   },
   {
     id: 'city', exit: 'ramp', name: 'Город', color: '#e5662a', sky: ['#1f86dd', '#ffe9c2'], fog: '#cfeaf5', far: 220, floor: 'streets', tile: 70,
     rail: '#ff4d3d', tie: '#ffffff', mobs: ['car', 'lion', 'bear'], boss: 'bear', bossName: 'Медведь-великан',
     items: [['towerA', 60, 26, 60, 12, [.7, 1.4], ['#ff9d7a', '#ffd27a', '#8fd0e8', '#f7f0e2', '#f5a3b5']], ['towerB', 50, 22, 50, 12, [.7, 1.2], ['#ffe0a8', '#b6e0c8', '#f5b9a0', '#ffffff']], ['tree', 70, 10, 34, 5, [.7, 1.3]], ['lights', 26, 11, 20, 4, [.9, 1.2]], ['auto', 60, 10, 30, 6, [.9, 1.3], ['#ffd23f', '#3f8fe0', '#ff6a4d', '#57c27a', '#ffffff', '#f07ab0']], ['cloud', 50, 30, 90, 14, [.8, 2], null, [50, 80]]],
-    track: [flat(70), climb(120, .62, .4), hill(100, .4, -.6), drop(90, .85), flat(60, .3), loop(-1), hill(120, .55, .5), climb(90, .5, -.6), drop(70, .66), hill(100, .6, .4), flat(60), screw(-1), hill(120, .45, -.5), flat(90, .4), hill(130, .35, -.3), flat(130, .4), hill(130, .3, -.4), flat(140, .2), flat(130)],
+    track: [flat(70), climb(100, .62, .4), drop(80, .82), event('block', flat(100), 'bus'), loop(-1), flat(30, .3), event('chase', hill(240, .2, .6), 'car'), climb(70, .5, -.6), drop(70, .62), hill(90, .5, -.4), flat(90, .4), hill(110, .33, -.4), flat(110, .2), flat(130)],
     tune: { bpm: 132, bass: [0, 7, 9, 5], notes: [0, 2, 4, 7, 4, null, 7, 9, 12, 9, 7, 4, 2, 4, 0, null], root: 277, wave: 'triangle' },
   },
   {
     id: 'space', exit: 'wall', name: 'Космос', color: '#c2327c', sky: ['#070b2b', '#2c3f94'], fog: '#1b2866', far: 260, stars: true,
     rail: '#37e6d4', tie: '#ff5fa8', mobs: ['meteor', 'ufo', 'octopus'], boss: 'octopus', bossName: 'Космический осьминог',
     items: [['planetA', 22, 40, 90, 24, [.7, 2], null, [-40, 45]], ['planetB', 22, 36, 90, 20, [.7, 2], null, [-40, 45]], ['cheese', 20, 28, 80, 18, [.6, 1.7], null, [-35, 40]], ['rock', 130, 14, 60, 11, [.5, 1.9], null, [-30, 34]], ['rocket', 26, 18, 50, 13, [.7, 1.4], null, [-20, 26]]],
-    track: [flat(70), climb(100, .7, .5), drop(90, .85, -.4), screw(1), hill(110, .65, .4), flat(50), loop(1), flat(60, -.5), hill(110, .6, .4), climb(90, .6), drop(90, .75, -.5), flat(50), screw(-1), hill(120, .5, .5), flat(90, -.4), hill(130, .4, .3), flat(130, -.4), hill(130, .35, .4), flat(140, -.2), flat(130)],
+    track: [flat(70), climb(80, .65, .5), drop(70, .8, -.4), screw(1), ...CAVE, loop(1), event('chase', hill(240, .22, -.6), 'ufo'), hill(90, .5, .4), flat(80, -.3), hill(110, .38, .3), flat(110, -.3), flat(130)],
     tune: { bpm: 116, bass: [0, 8, 3, 10], notes: [0, 7, 12, 7, 3, 7, 15, 12, 8, 12, 7, 3, 10, 7, 5, null], root: 233, wave: 'sine' },
   },
 ];
@@ -211,12 +226,14 @@ function buildWorld(def) {
   for (const lat of [-.9, .9]) for (let i = 0; i < N; i += step) {
     const b = pos.length / 3;
     for (const [x, y] of cs) { const p = track.P[i].clone().addScaledVector(track.R[i], lat + x).addScaledVector(track.U[i], y - .12); pos.push(p.x, p.y, p.z); }
-    if (i + step < N) for (let j = 0; j < 4; j++) { const a = b + j, c = b + (j + 1) % 4; idx.push(a, c, a + 4, c, c + 4, a + 4); }
+    const hole = track.gap && i * track.ds > track.gap[0] && i * track.ds < track.gap[1];
+    if (i + step < N && !hole) for (let j = 0; j < 4; j++) { const a = b + j, c = b + (j + 1) % 4; idx.push(a, c, a + 4, c, c + 4, a + 4); }
   }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
   const rails = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: def.rail, emissive: def.rail, emissiveIntensity: .25, side: THREE.DoubleSide })); rails.frustumCulled = false; g.add(rails);
   const ties = [], posts = [];
   for (let s = 0; s < track.total; s += 2.4) {
+    if (track.gap && s > track.gap[0] && s < track.gap[1]) continue;
     track.at(s, F); m.makeBasis(F.r, F.u, F.d.clone().negate()).setPosition(F.p.clone().addScaledVector(F.u, -.42)); ties.push(m.clone());
     if (def.floor && Math.round(s / 2.4) % 6 === 0 && !track.inLoop(s, 0, 0)) posts.push(new M4().compose(new V(F.p.x, F.p.y / 2 - .4, F.p.z), new THREE.Quaternion(), new V(.45, F.p.y - .6, .45)));
   }
@@ -252,7 +269,7 @@ function buildWorld(def) {
   // кольца и финиш
   const gk = new Models.Kit(); gates[def.id](gk);
   const gl = [], gateAt = [];
-  for (let s = 120; s < track.finish; s += 145) if (!track.inLoop(s, 14, 14)) { track.at(s, F); if (def.floor && F.p.y < 9.5) { m.makeBasis(F.r, F.u, F.d.clone().negate()); m.scale(new V(.62, .62, .62)); } else m.makeBasis(F.r, F.u, F.d.clone().negate()); gl.push(m.clone().setPosition(F.p.clone().addScaledVector(F.u, F.p.y < 9.5 && def.floor ? 1.6 : 0))); gateAt.push(s); }
+  for (let s = 120; s < track.finish; s += 145) if (!track.inLoop(s, 14, 14) && !track.inEvent(s, 8, 12)) { track.at(s, F); if (def.floor && F.p.y < 9.5) { m.makeBasis(F.r, F.u, F.d.clone().negate()); m.scale(new V(.62, .62, .62)); } else m.makeBasis(F.r, F.u, F.d.clone().negate()); gl.push(m.clone().setPosition(F.p.clone().addScaledVector(F.u, F.p.y < 9.5 && def.floor ? 1.6 : 0))); gateAt.push(s); }
   inst(gk.geometry(), Models.mat, gl);
   const fk = new Models.Kit();
   for (const s of [-1, 1]) fk.c('#ffffff', s * 5.5, 3, 0, .5, 15).s('#ffd23f', s * 5.5, 11, 0, 1);

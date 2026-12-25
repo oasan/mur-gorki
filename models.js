@@ -321,7 +321,7 @@ const Models = (() => {
     return new THREE.ExtrudeGeometry(sh, { depth: .3, bevelEnabled: true, bevelSize: .1, bevelThickness: .1, bevelSegments: 1 }).translate(0, 0, -.15);
   })();
 
-  return { Kit, mat, buildHero, buildMob, starGeo, heroes };
+  return { shared: g => g === starGeo || Object.values(cache).includes(g), Kit, mat, buildHero, buildMob, starGeo, heroes };
 })();
 
 // Повторяемый генератор случайных чисел
