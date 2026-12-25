@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Мур-горки</title>
+<meta name="claude:search" content="Детская 3D-игра для телефона: американские горки с котиком, зайкой или щенком. Вагончик едет через библиотеку, прачечную, город или космос, а игрок тыкает пальцем в монстров или смахивает их. Аркада, тапалка, roller coaster game for kids.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#c8283c">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="floats"></div>
+<div id="hint" hidden><svg viewBox="0 0 64 64" width="84"><path d="M25 6c4 0 6 3 6 6v16l15 4c5 1 8 5 7 10l-2 11c-1 5-5 8-10 8H29c-4 0-7-2-9-5L9 42c-2-3-1-6 1-7 3-2 6-1 8 1l2 2V12c0-3 2-6 5-6z" fill="#fff" stroke="#2a1622" stroke-width="3.5" stroke-linejoin="round"/></svg></div>
+
+<header id="hud" hidden>
+  <div class="row"><span id="stars" class="pill"></span><span id="lives" class="pill"></span><i></i>
+    <button id="pause" class="round" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+  <div id="road"><b></b></div>
+  <div id="boss" hidden><span></span><div><b></b></div></div>
+</header>
+
+<main id="menu">
+  <h1>Мур-горки</h1>
+  <button class="round mute" aria-label="Звук"></button>
+  <section>
+    <div id="heroes" class="picks" role="group" aria-label="Кто поедет"></div>
+    <div id="worlds" class="picks" role="group" aria-label="Куда едем"></div>
+    <div id="levels" role="group" aria-label="Сложность"><button id="easy">Малыш</button><button id="hard">Смельчак</button></div>
+    <button id="go" class="big">Поехали!</button>
+  </section>
+</main>
+
+<div id="paused" class="sheet" hidden><div><h2>Пауза</h2>
+  <button id="resume" class="big">Дальше</button><button class="round mute" aria-label="Звук"></button><button id="quit" class="plain">В начало</button></div></div>
+
+<div id="over" class="sheet" hidden><div><h2 id="overTitle"></h2><div id="medal"></div><p id="overText"></p>
+  <button id="again" class="big">Ещё раз</button><button id="other" class="plain">Другой мир</button></div></div>
+
+<p id="oops" hidden>Не получилось запустить 3D. Попробуйте обновить страницу или открыть её в другом браузере.</p>
+<script src="three.min.js"></script>
+<script src="models.js"></script>
+<script src="worlds.js"></script>
+<script src="sound.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
