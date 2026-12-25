@@ -48,6 +48,7 @@ const Sound = (() => {
     pop(n = 0) { const k = 2 ** (Math.min(n, 10) / 12); tone('sine', 420 * k, 1100 * k, .13, .5); hiss(1800, .09, .3); },
     swipe() { hiss(1200, .2, .5); tone('sine', 900, 250, .22, .3); },
     push(k) { hiss(500 + k * 900, .28, .55); tone('triangle', 130 + k * 90, 260 + k * 200, .2, .3); },
+    leap() { tone('triangle', 200, 900, .8, .4); hiss(700, 1, .7); hiss(2400, .8, .3, .15); },
     knock() { tone('square', 260, 140, .1, .22); hiss(700, .07, .4); },
     bump() { tone('sawtooth', 190, 55, .3, .35); hiss(300, .25, .7); },
     star(n = 0) { tone('sine', 880 * 2 ** ((n % 5) * 2 / 12), 1000 * 2 ** ((n % 5) * 2 / 12), .14, .22); },

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Мур-горки</title>
-<meta name="claude:search" content="Детская 3D-игра для телефона: американские горки с котиком, зайкой или щенком. Вагончик едет через библиотеку, прачечную, город или космос, а игрок тыкает пальцем в монстров или смахивает их. Аркада, тапалка, roller coaster game for kids.">
+<meta name="claude:search" content="Детская 3D-игра для телефона: американские горки с котиком, зайкой или щенком. Вагончик едет через библиотеку, прачечную, город и космос, пробивает стены и прыгает с трамплинов из мира в мир, а игрок тыкает пальцем в монстров или смахивает их. Аркада, тапалка, roller coaster game for kids.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,13 +13,14 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="warp" hidden></div>
 <div id="floats"></div>
 <div id="hint" hidden><svg viewBox="0 0 64 64" width="84"><path d="M25 6c4 0 6 3 6 6v16l15 4c5 1 8 5 7 10l-2 11c-1 5-5 8-10 8H29c-4 0-7-2-9-5L9 42c-2-3-1-6 1-7 3-2 6-1 8 1l2 2V12c0-3 2-6 5-6z" fill="#fff" stroke="#2a1622" stroke-width="3.5" stroke-linejoin="round"/></svg></div>
 
 <header id="hud" hidden>
   <div class="row"><span id="stars" class="pill"></span><span id="lives" class="pill"></span><i></i>
     <button id="pause" class="round" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
-  <div id="road"><b></b></div>
+  <div id="road"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div>
   <div id="boss" hidden><span></span><div><b></b></div></div>
 </header>
 
